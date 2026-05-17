@@ -1,0 +1,181 @@
+package com.tecsup.impulsa.service;
+
+import com.tecsup.impulsa.model.*;
+import com.tecsup.impulsa.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+@Service
+public class CampanaService {
+
+    @Autowired
+    private CampanaRepository campanaRepository;
+
+    @Autowired
+    private HitoDetalleRepository hitoDetalleRepository;
+
+    @Autowired
+    private MensajeChatRepository mensajeChatRepository;
+
+    @Autowired
+    private GeminiService geminiService;
+
+    private static final String[] NOMBRES_HITOS = {
+            "Diagnóstico del negocio",
+            "Identidad de marca",
+            "Estrategia de marketing",
+            "Plan de contenidos",
+            "Publicaciones listas",
+            "Cierre de campaña"
+    };
+
+    @Transactional
+    public Campana iniciarCampana(Usuario usuario, Negocio negocio, String nombre) {
+        Campana campana = new Campana();
+        campana.setUsuario(usuario);
+        campana.setNegocio(negocio);
+        campana.setNombre(nombre);
+        campana.setHitoActual(1);
+        campana.setEstado(Campana.Estado.EN_PROGRESO);
+        campanaRepository.save(campana);
+
+        for (int i = 1; i <= 6; i++) {
+            HitoDetalle hito = new HitoDetalle();
+            hito.setCampana(campana);
+            hito.setNumeroHito(i);
+            hito.setNombreHito(NOMBRES_HITOS[i - 1]);
+            hito.setEstado(i == 1 ? HitoDetalle.Estado.EN_PROGRESO : HitoDetalle.Estado.PENDIENTE);
+            hito.setIteraciones(0);
+            hitoDetalleRepository.save(hito);
+        }
+
+        return campana;
+    }
+
+    @Transactional
+    public String procesarMensaje(Long campanaId, String mensajeUsuario) {
+        Campana campana = campanaRepository.findById(campanaId)
+                .orElseThrow(() -> new RuntimeException("Campaña no encontrada"));
+
+        int hitoActual = campana.getHitoActual();
+
+        guardarMensaje(campana, hitoActual, RolMensaje.USUARIO, mensajeUsuario, false);
+
+        String contextoNegocio = "Negocio: " + campana.getNegocio().getNombre() +
+                ". Descripción: " + campana.getNegocio().getDescripcion() +
+                (campana.getNegocio().getIndustria() != null ?
+                        ". Industria: " + campana.getNegocio().getIndustria() : "") +
+                (campana.getNegocio().getPublicoObjetivo() != null ?
+                        ". Público objetivo: " + campana.getNegocio().getPublicoObjetivo() : "");
+
+        String historial = construirHistorial(campanaId, hitoActual);
+
+        String respuesta = geminiService.generarContenido(
+                mensajeUsuario, contextoNegocio, historial, hitoActual
+        );
+
+        boolean hitoCompleto = respuesta.contains("[HITO_COMPLETO]");
+        String respuestaLimpia = respuesta.replace("[HITO_COMPLETO]", "").trim();
+
+        guardarMensaje(campana, hitoActual, RolMensaje.IA, respuestaLimpia, false);
+
+        HitoDetalle hito = hitoDetalleRepository
+                .findByCampanaIdAndNumeroHito(campanaId, hitoActual)
+                .orElseThrow();
+        hito.setContenido(respuestaLimpia);
+        hito.setIteraciones(hito.getIteraciones() + 1);
+        hitoDetalleRepository.save(hito);
+
+        if (hitoCompleto) {
+            String pregunta = "\n\n---\n✅ He completado el " +
+                    NOMBRES_HITOS[hitoActual - 1] + ".\n" +
+                    "¿Estás satisfecho con este resultado o deseas hacer algún ajuste?";
+            respuestaLimpia += pregunta;
+        }
+
+        return respuestaLimpia;
+    }
+
+    @Transactional
+    public String aprobarHito(Long campanaId) {
+        Campana campana = campanaRepository.findById(campanaId)
+                .orElseThrow(() -> new RuntimeException("Campaña no encontrada"));
+
+        int hitoActual = campana.getHitoActual();
+
+        HitoDetalle hito = hitoDetalleRepository
+                .findByCampanaIdAndNumeroHito(campanaId, hitoActual)
+                .orElseThrow();
+        hito.setEstado(HitoDetalle.Estado.APROBADO);
+        hito.setAprobadoPorUsuario(true);
+        hitoDetalleRepository.save(hito);
+
+        if (hitoActual >= 6) {
+            campana.setEstado(Campana.Estado.COMPLETADA);
+            campanaRepository.save(campana);
+            return "Felicitaciones! Tu campaña de marketing está completa.";
+        }
+
+        int siguienteHito = hitoActual + 1;
+        campana.setHitoActual(siguienteHito);
+        campanaRepository.save(campana);
+
+        HitoDetalle siguienteHitoDetalle = hitoDetalleRepository
+                .findByCampanaIdAndNumeroHito(campanaId, siguienteHito)
+                .orElseThrow();
+        siguienteHitoDetalle.setEstado(HitoDetalle.Estado.EN_PROGRESO);
+        hitoDetalleRepository.save(siguienteHitoDetalle);
+
+        return "Perfecto! Avanzamos al Hito " + siguienteHito +
+                ": " + NOMBRES_HITOS[siguienteHito - 1] + ".\n" +
+                "Cuentame mas sobre tu negocio para comenzar.";
+    }
+
+    public Optional<Campana> buscarCampanaEnProgreso(Long usuarioId) {
+        return campanaRepository.findFirstByUsuarioIdAndEstadoOrderByCreatedAtDesc(
+                usuarioId, Campana.Estado.EN_PROGRESO
+        );
+    }
+
+    public List<Campana> listarPorUsuario(Long usuarioId) {
+        return campanaRepository.findByUsuarioId(usuarioId);
+    }
+
+    public Campana buscarPorId(Long id) {
+        return campanaRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Campaña no encontrada"));
+    }
+
+    public List<HitoDetalle> obtenerHitos(Long campanaId) {
+        return hitoDetalleRepository.findByCampanaIdOrderByNumeroHitoAsc(campanaId);
+    }
+
+    public List<MensajeChat> obtenerMensajes(Long campanaId) {
+        return mensajeChatRepository.findByCampanaIdAndEsInternoFalseOrderByCreatedAtAsc(campanaId);
+    }
+
+    private void guardarMensaje(Campana campana, int hitoNumero,
+                                RolMensaje rol, String contenido, boolean esInterno) {
+        MensajeChat mensaje = new MensajeChat();
+        mensaje.setCampana(campana);
+        mensaje.setHitoNumero(hitoNumero);
+        mensaje.setRol(rol);
+        mensaje.setContenido(contenido);
+        mensaje.setEsInterno(esInterno);
+        mensajeChatRepository.save(mensaje);
+    }
+
+    private String construirHistorial(Long campanaId, int hitoActual) {
+        List<MensajeChat> mensajes = mensajeChatRepository
+                .findByCampanaIdAndHitoNumeroOrderByCreatedAtAsc(campanaId, hitoActual);
+
+        return mensajes.stream()
+                .filter(m -> !m.getEsInterno())
+                .map(m -> m.getRol().name() + ": " + m.getContenido())
+                .collect(Collectors.joining("\n"));
+    }
+}
