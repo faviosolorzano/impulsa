@@ -1,0 +1,103 @@
+.satisfaction {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 20px;
+  padding: 24px 20px;
+  box-shadow: var(--shadow-lg);
+  position: relative;
+  text-align: center;
+}
+
+.satisfaction__close {
+  position: absolute;
+  top: 12px; right: 12px;
+  width: 26px; height: 26px;
+  border: none;
+  background: rgba(99, 102, 241, 0.06);
+  border-radius: 8px;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: var(--transition);
+}
+.satisfaction__close:hover {
+  background: rgba(99, 102, 241, 0.12);
+  color: var(--primary);
+}
+
+.satisfaction__icon {
+  position: relative;
+  width: 60px; height: 60px;
+  margin: 0 auto 16px;
+}
+.satisfaction__check {
+  width: 60px; height: 60px;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 20px rgba(99, 102, 241, 0.4);
+}
+.satisfaction__sparkle {
+  position: absolute;
+  color: var(--primary-light);
+  font-size: 12px;
+  animation: pulse 1.5s ease-in-out infinite;
+}
+.satisfaction__sparkle--1 { top: -4px; right: -4px; }
+.satisfaction__sparkle--2 { bottom: -4px; left: -4px; animation-delay: 0.5s; }
+
+.satisfaction__title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+.satisfaction__name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--primary);
+  margin-bottom: 8px;
+}
+.satisfaction__desc {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin-bottom: 20px;
+}
+
+.satisfaction__actions {
+  display: flex;
+  gap: 8px;
+}
+.satisfaction__btn {
+  flex: 1;
+  padding: 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--font);
+  cursor: pointer;
+  transition: var(--transition);
+  border: none;
+}
+.satisfaction__btn--revisar {
+  background: rgba(99, 102, 241, 0.08);
+  color: var(--primary);
+  border: 1px solid rgba(99, 102, 241, 0.15);
+}
+.satisfaction__btn--revisar:hover { background: rgba(99, 102, 241, 0.14); }
+
+.satisfaction__btn--continuar {
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: white;
+  box-shadow: 0 3px 10px rgba(99, 102, 241, 0.35);
+}
+.satisfaction__btn--continuar:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(99, 102, 241, 0.45);
+}
