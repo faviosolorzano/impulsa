@@ -2,13 +2,25 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { campanaAPI } from '../api'
 import type { Mensaje, Hito } from '../types'
-import { HITOS_NOMBRES, HITOS_DESCRIPCIONES } from '../types'
+import { HITOS_DESCRIPCIONES } from '../types'
 import Sidebar from '../components/sidebar/Sidebar'
 import HitoProgress from '../components/chat/HitoProgress'
 import MessageBubble from '../components/chat/MessageBubble'
 import SatisfactionModal from '../components/chat/SatisfactionModal'
 import ProgressCard from '../components/chat/ProgressCard'
 import './ChatPage.css'
+
+function RocketIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <path d="M12 2C12 2 7 6 7 13L11 17C11 17 11 19 9 21H15C13 19 13 17 13 17L17 13C17 6 12 2 12 2Z"
+        fill="currentColor" fillOpacity="0.9"/>
+      <ellipse cx="12" cy="10" rx="1.8" ry="2.2" fill="white" fillOpacity="0.6"/>
+      <path d="M9 17C7 18 5 20 5 20L7 16" fill="currentColor" fillOpacity="0.6"/>
+      <path d="M15 17C17 18 19 20 19 20L17 16" fill="currentColor" fillOpacity="0.6"/>
+    </svg>
+  )
+}
 
 export default function ChatPage() {
   const { campanaActiva, updateHitoActual } = useAuth()
@@ -20,14 +32,12 @@ export default function ChatPage() {
   const [showSatisfaction, setShowSatisfaction] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-
   const campanaId = campanaActiva?.id
 
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [])
 
-  // Cargar historial de mensajes e hitos
   useEffect(() => {
     if (!campanaId) return
     const load = async () => {
@@ -36,8 +46,7 @@ export default function ChatPage() {
           campanaAPI.obtenerMensajes(campanaId),
           campanaAPI.obtenerHitos(campanaId),
         ])
-        const visibles = msgs.filter((m) => !m.esInterno)
-        setMensajes(visibles)
+        setMensajes(msgs.filter((m) => !m.esInterno))
         setHitos(hts)
       } catch (e) {
         console.error(e)
@@ -50,36 +59,36 @@ export default function ChatPage() {
 
   useEffect(() => {
     scrollToBottom()
-  }, [mensajes, loading])
+  }, [mensajes, loading, scrollToBottom])
 
-  // Detectar si la IA detectó hito completo
   const detectarHitoCompleto = (texto: string) => {
+    const t = texto.toLowerCase()
     return (
-      texto.toLowerCase().includes('¿estás satisfecho') ||
-      texto.toLowerCase().includes('estas satisfecho') ||
-      texto.toLowerCase().includes('¿deseas continuar') ||
-      texto.toLowerCase().includes('hito completado') ||
-      texto.toLowerCase().includes('[hito_completo]')
+      t.includes('¿estás satisfecho') ||
+      t.includes('estas satisfecho') ||
+      t.includes('¿deseas continuar') ||
+      t.includes('hito completado') ||
+      t.includes('[hito_completo]') ||
+      t.includes('satisfecho con') ||
+      t.includes('listo para avanzar')
     )
   }
 
   const handleSend = async () => {
     if (!input.trim() || loading || !campanaId) return
-
+    const texto = input.trim()
     const userMsg: Mensaje = {
       id: Date.now(),
       rol: 'USER',
-      contenido: input.trim(),
+      contenido: texto,
       esInterno: false,
       createdAt: new Date().toISOString(),
     }
-
     setMensajes((prev) => [...prev, userMsg])
     setInput('')
     setLoading(true)
-
     try {
-      const res = await campanaAPI.enviarMensaje(campanaId, userMsg.contenido)
+      const res = await campanaAPI.enviarMensaje(campanaId, texto)
       const aiMsg: Mensaje = {
         id: Date.now() + 1,
         rol: 'ASSISTANT',
@@ -88,19 +97,17 @@ export default function ChatPage() {
         createdAt: new Date().toISOString(),
       }
       setMensajes((prev) => [...prev, aiMsg])
-
       if (detectarHitoCompleto(res.respuesta)) {
-        setTimeout(() => setShowSatisfaction(true), 800)
+        setTimeout(() => setShowSatisfaction(true), 700)
       }
-    } catch (err) {
-      const errMsg: Mensaje = {
+    } catch {
+      setMensajes((prev) => [...prev, {
         id: Date.now() + 1,
         rol: 'ASSISTANT',
-        contenido: 'Hubo un error al procesar tu mensaje. Intenta de nuevo.',
+        contenido: 'Hubo un error al procesar tu mensaje. Por favor intenta de nuevo.',
         esInterno: false,
         createdAt: new Date().toISOString(),
-      }
-      setMensajes((prev) => [...prev, errMsg])
+      }])
     } finally {
       setLoading(false)
       inputRef.current?.focus()
@@ -113,19 +120,17 @@ export default function ChatPage() {
     setLoading(true)
     try {
       const res = await campanaAPI.aprobarHito(campanaId)
-      const aiMsg: Mensaje = {
+      setMensajes((prev) => [...prev, {
         id: Date.now(),
         rol: 'ASSISTANT',
         contenido: res.respuesta,
         esInterno: false,
         createdAt: new Date().toISOString(),
-      }
-      setMensajes((prev) => [...prev, aiMsg])
-      // Actualizar hitos
+      }])
       const hts = await campanaAPI.obtenerHitos(campanaId)
       setHitos(hts)
-      const hitoActual = hts.find((h) => h.estado === 'EN_PROGRESO')
-      if (hitoActual) updateHitoActual(hitoActual.numeroHito)
+      const hitoEnProgreso = hts.find((h) => h.estado === 'EN_PROGRESO')
+      if (hitoEnProgreso) updateHitoActual(hitoEnProgreso.numeroHito)
     } catch (err) {
       console.error(err)
     } finally {
@@ -135,14 +140,13 @@ export default function ChatPage() {
 
   const handleAjustar = () => {
     setShowSatisfaction(false)
-    const msg: Mensaje = {
+    setMensajes((prev) => [...prev, {
       id: Date.now(),
       rol: 'ASSISTANT',
       contenido: 'Por supuesto, dime qué te gustaría ajustar y lo perfeccionamos juntos. 🎯',
       esInterno: false,
       createdAt: new Date().toISOString(),
-    }
-    setMensajes((prev) => [...prev, msg])
+    }])
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -152,22 +156,27 @@ export default function ChatPage() {
     }
   }
 
+  // Auto-resize textarea
+  const handleInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setInput(e.target.value)
+    e.target.style.height = 'auto'
+    e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'
+  }
+
   const hitoActualNum = campanaActiva?.hitoActual ?? 1
   const hitosCompletados = hitos.filter((h) => h.aprobadoPorUsuario).length
   const progreso = Math.round((hitosCompletados / 6) * 100)
 
   return (
     <div className="chat-layout">
-      {/* Sidebar */}
       <Sidebar />
 
-      {/* Main */}
       <div className="chat-main">
-        {/* Top bar */}
+        {/* Topbar */}
         <div className="chat-topbar">
           <div className="chat-topbar__left">
             <h1 className="chat-topbar__title">
-              {campanaActiva?.negocio?.nombre ?? 'Mi Campaña'}
+              {campanaActiva?.negocio?.nombre ?? campanaActiva?.nombre ?? 'Mi Campaña'}
             </h1>
             <div className="chat-topbar__meta">
               <span className="chat-topbar__status">
@@ -179,27 +188,25 @@ export default function ChatPage() {
             </div>
           </div>
           <div className="chat-topbar__actions">
-            <button className="chat-topbar__btn" title="IA">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"
-                  stroke="currentColor" strokeWidth="1.5" fill="none"/>
-              </svg>
+            <button className="chat-topbar__btn" title="Impulsa AI">
+              <RocketIcon size={17} />
             </button>
             <button className="chat-topbar__btn" title="Notificaciones">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
                 <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0"
-                  stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                  stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/>
               </svg>
               <span className="chat-topbar__notif-dot" />
             </button>
           </div>
         </div>
 
-        {/* Hito progress bar */}
+        {/* Hito progress */}
         <HitoProgress hitoActual={hitoActualNum} hitos={hitos} />
 
-        {/* Content area */}
+        {/* Content */}
         <div className="chat-content">
+
           {/* Messages */}
           <div className="chat-messages-wrap">
             {loadingChat ? (
@@ -212,13 +219,11 @@ export default function ChatPage() {
                 {mensajes.map((msg) => (
                   <MessageBubble key={msg.id} mensaje={msg} />
                 ))}
+
                 {loading && (
                   <div className="chat-typing animate-fadeIn">
                     <div className="chat-typing__avatar">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                        <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"
-                          fill="white"/>
-                      </svg>
+                      <RocketIcon size={15} />
                     </div>
                     <div className="chat-typing__bubble">
                       <span className="chat-typing__text">Analizando tu información</span>
@@ -240,36 +245,23 @@ export default function ChatPage() {
               hitosCompletados={hitosCompletados}
               hitoActual={hitoActualNum}
             />
-            {showSatisfaction && (
-              <SatisfactionModal
-                hitoNombre={HITOS_DESCRIPCIONES[hitoActualNum - 1]}
-                onAprobar={handleAprobar}
-                onAjustar={handleAjustar}
-                onClose={() => setShowSatisfaction(false)}
-              />
-            )}
-            {!showSatisfaction && (
-              <div className="chat-tip animate-fadeIn">
-                <div className="chat-tip__icon">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                    <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"
-                      stroke="currentColor" strokeWidth="1.5"/>
-                  </svg>
-                  Impulsa Tip
-                </div>
-                <p>Mientras más detalles me des, más preciso y personalizado será tu plan de marketing.</p>
+            <div className="chat-tip animate-fadeIn">
+              <div className="chat-tip__icon">
+                <RocketIcon size={14} />
+                Impulsa Tip
               </div>
-            )}
+              <p>Mientras más detalles me des, más preciso y personalizado será tu plan de marketing.</p>
+            </div>
           </div>
         </div>
 
         {/* Input */}
         <div className="chat-input-bar">
           <div className="chat-input-wrap">
-            <button className="chat-input__attach">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <button className="chat-input__attach" title="Adjuntar">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
                 <path d="M21.44 11.05L12.25 20.24a6 6 0 0 1-8.49-8.49L14.7 2.81a4 4 0 0 1 5.66 5.66L9.41 19.41A2 2 0 0 1 6.59 16.59L16.17 7"
-                  stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                  stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/>
               </svg>
             </button>
             <textarea
@@ -277,16 +269,13 @@ export default function ChatPage() {
               className="chat-input"
               placeholder="Escribe tu mensaje aquí..."
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={handleInput}
               onKeyDown={handleKeyDown}
               rows={1}
               disabled={loading}
             />
             <button className="chat-input__ai-btn" title="IA">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"
-                  stroke="currentColor" strokeWidth="1.5"/>
-              </svg>
+              <RocketIcon size={15} />
             </button>
             <button
               className="chat-input__send"
@@ -296,7 +285,7 @@ export default function ChatPage() {
               {loading ? (
                 <span className="send-spinner" />
               ) : (
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
                   <path d="M22 2L11 13M22 2L15 22L11 13M22 2L2 9L11 13"
                     stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>
@@ -309,8 +298,14 @@ export default function ChatPage() {
         </div>
       </div>
 
+      {/* Modal fuera del layout — portal lo maneja */}
       {showSatisfaction && (
-        <div className="chat-overlay" onClick={() => setShowSatisfaction(false)} />
+        <SatisfactionModal
+          hitoNombre={HITOS_DESCRIPCIONES[hitoActualNum - 1]}
+          onAprobar={handleAprobar}
+          onAjustar={handleAjustar}
+          onClose={() => setShowSatisfaction(false)}
+        />
       )}
     </div>
   )
