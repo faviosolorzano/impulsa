@@ -89,4 +89,43 @@ public class CampanaController {
     public ResponseEntity<List<MensajeChat>> obtenerMensajes(@PathVariable Long id) {
         return ResponseEntity.ok(campanaService.obtenerMensajes(id));
     }
+
+    // HU-12: Resumen completo de campaña para retomar
+    @GetMapping("/{id}/resumen")
+    public ResponseEntity<?> obtenerResumen(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(campanaService.obtenerResumenCompleto(id));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    // HU-12: Historial de campañas con resumen de cada una
+    @GetMapping("/historial")
+    public ResponseEntity<?> historial(@AuthenticationPrincipal Usuario usuario) {
+        try {
+            List<Campana> campanas = campanaService.listarPorUsuario(usuario.getId());
+            List<Map<String, Object>> historial = campanas.stream()
+                    .map(c -> {
+                        List<HitoDetalle> hitos = campanaService.obtenerHitos(c.getId());
+                        long aprobados = hitos.stream()
+                                .filter(h -> Boolean.TRUE.equals(h.getAprobadoPorUsuario()))
+                                .count();
+                        return Map.<String, Object>of(
+                                "id", c.getId(),
+                                "nombre", c.getNombre(),
+                                "estado", c.getEstado(),
+                                "hitoActual", c.getHitoActual(),
+                                "hitosAprobados", aprobados,
+                                "totalHitos", 6,
+                                "negocio", c.getNegocio().getNombre(),
+                                "creadoEn", c.getCreatedAt()
+                        );
+                    })
+                    .toList();
+            return ResponseEntity.ok(historial);
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
 }

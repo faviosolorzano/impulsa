@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import com.tecsup.impulsa.model.CampanaResumen;
 
 @Service
 public class CampanaService {
@@ -177,5 +178,15 @@ public class CampanaService {
                 .filter(m -> !m.getEsInterno())
                 .map(m -> m.getRol().name() + ": " + m.getContenido())
                 .collect(Collectors.joining("\n"));
+    }
+
+    public CampanaResumen obtenerResumenCompleto(Long campanaId) {
+        Campana campana = campanaRepository.findById(campanaId)
+                .orElseThrow(() -> new RuntimeException("Campaña no encontrada"));
+        List<HitoDetalle> hitos = hitoDetalleRepository
+                .findByCampanaIdOrderByNumeroHitoAsc(campanaId);
+        List<MensajeChat> mensajes = mensajeChatRepository
+                .findByCampanaIdAndEsInternoFalseOrderByCreatedAtAsc(campanaId);
+        return new CampanaResumen(campana, hitos, mensajes);
     }
 }
