@@ -189,4 +189,27 @@ public class CampanaService {
                 .findByCampanaIdAndEsInternoFalseOrderByCreatedAtAsc(campanaId);
         return new CampanaResumen(campana, hitos, mensajes);
     }
+
+    // HU-13: Analisis de competencia
+    public String analizarCompetencia(Long campanaId) {
+        Campana campana = campanaRepository.findById(campanaId)
+                .orElseThrow(() -> new RuntimeException("Campaña no encontrada"));
+
+        String prompt = "Eres Impulsa AI, un asesor experto en marketing digital y branding. " +
+                "Analiza la competencia para el siguiente negocio y proporciona: " +
+                "1) Identificacion de 5 competidores directos tipicos en este rubro con sus caracteristicas principales, " +
+                "2) Analisis de fortalezas y debilidades de cada competidor, " +
+                "3) Oportunidades de diferenciacion para este negocio, " +
+                "4) Estrategias recomendadas para destacar frente a la competencia, " +
+                "5) Propuesta de posicionamiento unico en el mercado. " +
+                "Negocio: " + campana.getNegocio().getNombre() + ". " +
+                "Descripcion: " + campana.getNegocio().getDescripcion() + ". " +
+                (campana.getNegocio().getIndustria() != null ?
+                        "Industria: " + campana.getNegocio().getIndustria() + ". " : "") +
+                (campana.getNegocio().getPublicoObjetivo() != null ?
+                        "Publico objetivo: " + campana.getNegocio().getPublicoObjetivo() + ". " : "") +
+                "Genera un analisis profesional, detallado y accionable en español.";
+
+        return geminiService.llamarGemini(prompt);
+    }
 }

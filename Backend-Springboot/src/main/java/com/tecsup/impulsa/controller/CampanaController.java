@@ -128,4 +128,15 @@ public class CampanaController {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
+
+    // HU-13: Analisis de competencia
+    @GetMapping("/{id}/competencia")
+    public ResponseEntity<?> analizarCompetencia(@PathVariable Long id) {
+        try {
+            String analisis = campanaService.analizarCompetencia(id);
+            return ResponseEntity.ok(Map.of("analisis", analisis));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
 }
