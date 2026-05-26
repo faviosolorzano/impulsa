@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import com.tecsup.impulsa.model.CampanaResumen;
-
+import java.util.Map;
 @Service
 public class CampanaService {
 
@@ -92,7 +92,7 @@ public class CampanaService {
         hitoDetalleRepository.save(hito);
 
         if (hitoCompleto) {
-            String pregunta = "\n\n---\n✅ He completado el " +
+            String pregunta = "\n\n---\nHe completado el " +
                     NOMBRES_HITOS[hitoActual - 1] + ".\n" +
                     "¿Estás satisfecho con este resultado o deseas hacer algún ajuste?";
             respuestaLimpia += pregunta;
@@ -212,4 +212,25 @@ public class CampanaService {
 
         return geminiService.llamarGemini(prompt);
     }
+
+    // HU-14: Generacion de imagen para publicacion
+    public Map<String, String> generarImagenPublicacion(Long campanaId, String tipoPublicacion) {
+        Campana campana = campanaRepository.findById(campanaId)
+                .orElseThrow(() -> new RuntimeException("Campaña no encontrada"));
+
+        String descripcion = campana.getNegocio().getNombre() + " - " +
+                campana.getNegocio().getDescripcion() +
+                (campana.getNegocio().getIndustria() != null ?
+                        " - Industria: " + campana.getNegocio().getIndustria() : "");
+
+        String imagenBase64 = geminiService.generarImagen(descripcion, tipoPublicacion);
+
+        return Map.of(
+                "imagenBase64", imagenBase64,
+                "tipo", tipoPublicacion,
+                "negocio", campana.getNegocio().getNombre()
+        );
+    }
+
+
 }

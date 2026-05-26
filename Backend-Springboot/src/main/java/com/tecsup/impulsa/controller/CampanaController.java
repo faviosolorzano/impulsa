@@ -7,6 +7,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -105,24 +108,23 @@ public class CampanaController {
     public ResponseEntity<?> historial(@AuthenticationPrincipal Usuario usuario) {
         try {
             List<Campana> campanas = campanaService.listarPorUsuario(usuario.getId());
-            List<Map<String, Object>> historial = campanas.stream()
-                    .map(c -> {
-                        List<HitoDetalle> hitos = campanaService.obtenerHitos(c.getId());
-                        long aprobados = hitos.stream()
-                                .filter(h -> Boolean.TRUE.equals(h.getAprobadoPorUsuario()))
-                                .count();
-                        return Map.<String, Object>of(
-                                "id", c.getId(),
-                                "nombre", c.getNombre(),
-                                "estado", c.getEstado(),
-                                "hitoActual", c.getHitoActual(),
-                                "hitosAprobados", aprobados,
-                                "totalHitos", 6,
-                                "negocio", c.getNegocio().getNombre(),
-                                "creadoEn", c.getCreatedAt()
-                        );
-                    })
-                    .toList();
+            List<Map<String, Object>> historial = new ArrayList<>();
+            for (Campana c : campanas) {
+                List<HitoDetalle> hitos = campanaService.obtenerHitos(c.getId());
+                long aprobados = hitos.stream()
+                        .filter(h -> Boolean.TRUE.equals(h.getAprobadoPorUsuario()))
+                        .count();
+                Map<String, Object> item = new HashMap<>();
+                item.put("id", c.getId());
+                item.put("nombre", c.getNombre());
+                item.put("estado", c.getEstado());
+                item.put("hitoActual", c.getHitoActual());
+                item.put("hitosAprobados", aprobados);
+                item.put("totalHitos", 6);
+                item.put("negocio", c.getNegocio().getNombre());
+                item.put("creadoEn", c.getCreatedAt());
+                historial.add(item);
+            }
             return ResponseEntity.ok(historial);
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
@@ -135,6 +137,19 @@ public class CampanaController {
         try {
             String analisis = campanaService.analizarCompetencia(id);
             return ResponseEntity.ok(Map.of("analisis", analisis));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    // HU-14: Generar imagen con IA para publicacion
+    @PostMapping("/{id}/generar-imagen")
+    public ResponseEntity<?> generarImagen(@PathVariable Long id,
+                                           @RequestBody Map<String, String> body) {
+        try {
+            String tipo = body.getOrDefault("tipo", "post de Instagram");
+            Map<String, String> resultado = campanaService.generarImagenPublicacion(id, tipo);
+            return ResponseEntity.ok(resultado);
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }

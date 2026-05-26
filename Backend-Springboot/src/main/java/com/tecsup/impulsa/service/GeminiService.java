@@ -177,4 +177,54 @@ public class GeminiService {
         String texto = result.toString().trim();
         return texto.isEmpty() ? "Sin respuesta" : texto;
     }
+
+    // HU-14: Generacion de imagenes con IA
+    public String generarImagen(String descripcionNegocio, String tipoPublicacion) {
+        try {
+            RestTemplate restTemplate = new RestTemplate();
+
+            String promptImagen = "Crea una imagen publicitaria profesional para: " +
+                    descripcionNegocio + ". " +
+                    "Tipo de publicacion: " + tipoPublicacion + ". " +
+                    "Estilo: moderno, atractivo, colores vibrantes, apto para redes sociales.";
+
+            String requestBody = "{"
+                    + "\"instances\": [{"
+                    + "\"prompt\": \"" + promptImagen
+                    .replace("\\", "\\\\")
+                    .replace("\"", "'")
+                    .replace("\n", " ")
+                    + "\""
+                    + "}],"
+                    + "\"parameters\": {"
+                    + "\"sampleCount\": 1,"
+                    + "\"aspectRatio\": \"1:1\""
+                    + "}"
+                    + "}";
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            HttpEntity<String> entity = new HttpEntity<>(requestBody, headers);
+
+            String imagenUrl = "https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict?key=" + apiKey;
+
+            ResponseEntity<String> response = restTemplate.postForEntity(
+                    imagenUrl, entity, String.class
+            );
+
+            return extraerImagenBase64(response.getBody());
+
+        } catch (Exception e) {
+            return "Error al generar imagen: " + e.getMessage();
+        }
+    }
+
+    private String extraerImagenBase64(String body) {
+        if (body == null) return "Sin imagen";
+        int idx = body.indexOf("\"bytesBase64Encoded\": \"") + 23;
+        if (idx < 23) return "Sin imagen";
+        int end = body.indexOf("\"", idx);
+        if (end == -1) return "Sin imagen";
+        return body.substring(idx, end);
+    }
 }
