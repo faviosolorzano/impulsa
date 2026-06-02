@@ -4,10 +4,8 @@ function getToken(): string | null {
   return localStorage.getItem('token')
 }
 
-function getHeaders(auth = true): HeadersInit {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  }
+function getHeaders(auth = true): Record<string, string> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
   if (auth) {
     const token = getToken()
     if (token) headers['Authorization'] = `Bearer ${token}`
@@ -21,10 +19,7 @@ async function request<T>(
   body?: unknown,
   auth = true
 ): Promise<T> {
-  const options: RequestInit = {
-    method,
-    headers: getHeaders(auth),
-  }
+  const options: RequestInit = { method, headers: getHeaders(auth) }
   if (body) options.body = JSON.stringify(body)
 
   const res = await fetch(`${BASE_URL}${path}`, options)
@@ -35,18 +30,26 @@ async function request<T>(
     throw new Error('Sesión expirada')
   }
 
+  // 204 No Content — retorna null sin intentar parsear JSON
+  if (res.status === 204) return null as T
+
   const data = await res.json()
-  if (!res.ok) throw new Error(data.message || 'Error en la solicitud')
+  if (!res.ok) throw new Error(data.error || data.message || 'Error en la solicitud')
   return data as T
 }
 
 import type {
   AuthResponse,
   Campana,
+  CampanaHistorial,
+  CampanaResumen,
+  CompetenciaResponse,
   CrearNegocioRequest,
   Hito,
+  ImagenResponse,
   Mensaje,
   Negocio,
+  TipoImagen,
 } from '../types'
 
 export const authAPI = {
@@ -77,4 +80,14 @@ export const campanaAPI = {
   obtener: (id: number) => request<Campana>('GET', `/campana/${id}`),
   obtenerHitos: (id: number) => request<Hito[]>('GET', `/campana/${id}/hitos`),
   obtenerMensajes: (id: number) => request<Mensaje[]>('GET', `/campana/${id}/mensajes`),
+
+  // Sprint 2 — nuevos
+  historial: () =>
+    request<CampanaHistorial[]>('GET', '/campana/historial'),
+  resumen: (id: number) =>
+    request<CampanaResumen>('GET', `/campana/${id}/resumen`),
+  competencia: (id: number) =>
+    request<CompetenciaResponse>('GET', `/campana/${id}/competencia`),
+  generarImagen: (id: number, tipo: TipoImagen) =>
+    request<ImagenResponse>('POST', `/campana/${id}/generar-imagen`, { tipo }),
 }
