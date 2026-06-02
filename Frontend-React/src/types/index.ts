@@ -3,13 +3,11 @@ export interface LoginRequest {
   email: string
   password: string
 }
-
 export interface RegisterRequest {
   nombre: string
   email: string
   password: string
 }
-
 export interface AuthResponse {
   token: string
   nombre: string
@@ -32,7 +30,6 @@ export interface Negocio {
   industria: string
   publicoObjetivo: string
 }
-
 export interface CrearNegocioRequest {
   nombre: string
   descripcion: string
@@ -52,8 +49,29 @@ export interface Campana {
   negocio?: Negocio
 }
 
+// HISTORIAL (nuevo Sprint 2 - HU-12)
+export interface CampanaHistorial {
+  id: number
+  nombre: string
+  estado: EstadoCampana
+  hitoActual: number
+  hitosAprobados: number
+  totalHitos: number
+  negocio: string
+  creadoEn: string
+}
+
+// RESUMEN (nuevo Sprint 2 - HU-12)
+export interface CampanaResumen {
+  campana: Campana
+  hitos: Hito[]
+  mensajes: Mensaje[]
+  totalMensajes: number
+  hitosAprobados: number
+}
+
 // HITO
-export type EstadoHito = 'PENDIENTE' | 'EN_PROGRESO' | 'COMPLETADO'
+export type EstadoHito = 'PENDIENTE' | 'EN_PROGRESO' | 'APROBADO'
 
 export interface Hito {
   id: number
@@ -65,15 +83,34 @@ export interface Hito {
   iteraciones: number
 }
 
-// MENSAJE
-export type RolMensaje = 'USER' | 'ASSISTANT'
+// MENSAJE — rol ahora es USUARIO o IA (según backend Sprint 2)
+export type RolMensaje = 'USUARIO' | 'IA'
 
 export interface Mensaje {
   id: number
   rol: RolMensaje
   contenido: string
   esInterno: boolean
+  hitoNumero?: number
   createdAt: string
+}
+
+// COMPETENCIA (nuevo Sprint 2 - HU-13)
+export interface CompetenciaResponse {
+  analisis: string
+}
+
+// IMAGEN IA (nuevo Sprint 2 - HU-14)
+export type TipoImagen =
+  | 'post de Instagram'
+  | 'historia de Instagram'
+  | 'poster publicitario'
+  | 'banner Facebook'
+
+export interface ImagenResponse {
+  imagenBase64: string
+  tipo: string
+  negocio: string
 }
 
 // HITOS CONFIG
@@ -94,3 +131,10 @@ export const HITOS_DESCRIPCIONES = [
   'Publicaciones listas para usar',
   'Cierre y resumen de campaña',
 ] as const
+
+export const TIPOS_IMAGEN: TipoImagen[] = [
+  'post de Instagram',
+  'historia de Instagram',
+  'poster publicitario',
+  'banner Facebook',
+]

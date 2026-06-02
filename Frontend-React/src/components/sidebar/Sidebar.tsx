@@ -1,25 +1,12 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { campanaAPI } from '../../api'
-import type { Campana } from '../../types'
+import type { CampanaHistorial } from '../../types'
 import './Sidebar.css'
-
-const ICONS: Record<string, string> = {
-  'Restaurante / Comida':       '🍽️',
-  'Moda / Ropa':                '👗',
-  'Belleza / Cuidado personal': '💄',
-  'Tecnología':                 '💻',
-  'Educación':                  '📚',
-  'Salud / Bienestar':          '🏃',
-  'Retail / Tienda':            '🛍️',
-  'Servicios profesionales':    '💼',
-  'Arte / Creatividad':         '🎨',
-  default:                      '✨',
-}
 
 function RocketIcon() {
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
       <path d="M12 2C12 2 7 6 7 13L11 17C11 17 11 19 9 21H15C13 19 13 17 13 17L17 13C17 6 12 2 12 2Z"
         fill="white" fillOpacity="0.95"/>
       <ellipse cx="12" cy="10" rx="2" ry="2.5" fill="#818cf8"/>
@@ -33,28 +20,40 @@ function CheckIcon() {
   return (
     <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
       <circle cx="12" cy="12" r="12" fill="#10b981"/>
-      <path d="M7 12.5L10.5 16L17 9" stroke="white" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M7 12.5L10.5 16L17 9" stroke="white" strokeWidth="2.2"
+        strokeLinecap="round" strokeLinejoin="round"/>
     </svg>
   )
 }
 
 export default function Sidebar() {
   const { usuario, campanaActiva, setCampanaActiva, logout } = useAuth()
-  const [campanas, setCampanas] = useState<Campana[]>([])
+  const [historial, setHistorial] = useState<CampanaHistorial[]>([])
+  const [loadingId, setLoadingId] = useState<number | null>(null)
 
   useEffect(() => {
-    campanaAPI.listar().then(setCampanas).catch(console.error)
+    campanaAPI.historial().then(setHistorial).catch(console.error)
   }, [campanaActiva?.id])
 
-  const getIcon = (c: Campana) =>
-    ICONS[c.negocio?.industria ?? 'default'] ?? ICONS.default
+  const handleSeleccionar = async (id: number) => {
+    if (campanaActiva?.id === id) return
+    setLoadingId(id)
+    try {
+      const resumen = await campanaAPI.resumen(id)
+      setCampanaActiva(resumen.campana, resumen.mensajes, resumen.hitos)
+    } catch (e) {
+      console.error(e)
+    } finally {
+      setLoadingId(null)
+    }
+  }
 
   const estadoLabel = (e: string) =>
     ({ EN_PROGRESO: 'En progreso', COMPLETADA: 'Completada', BORRADOR: 'Borrador' }[e] ?? e)
 
   return (
     <aside className="sidebar animate-slideLeft">
-      {/* ── Logo ── */}
+      {/* Logo */}
       <div className="sb-logo">
         <div className="sb-logo__icon"><RocketIcon /></div>
         <div className="sb-logo__text">
@@ -63,7 +62,7 @@ export default function Sidebar() {
         </div>
       </div>
 
-      {/* ── Nueva campaña ── */}
+      {/* Nueva campaña */}
       <button className="sb-new" onClick={() => setCampanaActiva(null)}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
           <path d="M12 5V19M5 12H19" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/>
@@ -72,29 +71,50 @@ export default function Sidebar() {
         <RocketIcon />
       </button>
 
-      {/* ── Lista ── */}
+      {/* Lista historial */}
       <div className="sb-section">
         <p className="sb-section__label">Campañas</p>
         <div className="sb-list">
-          {campanas.map((c) => {
+          {historial.map((c) => {
             const isActive = campanaActiva?.id === c.id
+            const isLoading = loadingId === c.id
+            const progreso = Math.round((c.hitosAprobados / c.totalHitos) * 100)
             return (
               <button
                 key={c.id}
                 className={`sb-item ${isActive ? 'sb-item--active' : ''}`}
-                onClick={() => setCampanaActiva(c)}
+                onClick={() => handleSeleccionar(c.id)}
+                disabled={isLoading}
               >
-                <div className="sb-item__icon">{getIcon(c)}</div>
+                <div className="sb-item__icon">
+                  {isLoading ? (
+                    <span className="sb-item__spinner" />
+                  ) : (
+                    <span style={{ fontSize: 16 }}>✨</span>
+                  )}
+                </div>
                 <div className="sb-item__info">
-                  <span className="sb-item__name">
-                    {c.nombre.replace(/^Campaña\s+/i, '')}
-                  </span>
+                  <span className="sb-item__name">{c.negocio}</span>
                   <span className="sb-item__estado">{estadoLabel(c.estado)}</span>
+                  {/* Mini barra de progreso */}
+                  <div className="sb-item__prog-bar">
+                    <div
+                      className="sb-item__prog-fill"
+                      style={{ width: `${progreso}%` }}
+                    />
+                  </div>
+                  <span className="sb-item__prog-label">
+                    {c.hitosAprobados}/{c.totalHitos} hitos
+                  </span>
                 </div>
                 <div className="sb-item__badge">
                   {c.estado === 'COMPLETADA' && <CheckIcon />}
-                  {c.estado === 'EN_PROGRESO' && <span className="sb-item__dot sb-item__dot--active" />}
-                  {c.estado === 'BORRADOR'    && <span className="sb-item__dot sb-item__dot--draft" />}
+                  {c.estado === 'EN_PROGRESO' && (
+                    <span className="sb-item__dot sb-item__dot--active" />
+                  )}
+                  {c.estado === 'BORRADOR' && (
+                    <span className="sb-item__dot sb-item__dot--draft" />
+                  )}
                 </div>
               </button>
             )
@@ -102,7 +122,7 @@ export default function Sidebar() {
         </div>
       </div>
 
-      {/* ── Usuario ── */}
+      {/* Usuario */}
       <div className="sb-user">
         <div className="sb-user__avatar">
           {usuario?.nombre?.charAt(0).toUpperCase() ?? 'U'}

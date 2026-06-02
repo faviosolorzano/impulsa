@@ -1,10 +1,12 @@
 import { createContext, useContext, useReducer, useEffect, type ReactNode } from 'react'
-import type { Usuario, Campana } from '../types'
+import type { Usuario, Campana, Hito, Mensaje } from '../types'
 
 interface AuthState {
   usuario: Usuario | null
   token: string | null
   campanaActiva: Campana | null
+  mensajesIniciales: Mensaje[]
+  hitosIniciales: Hito[]
   isLoading: boolean
   isAuthenticated: boolean
 }
@@ -12,7 +14,7 @@ interface AuthState {
 type AuthAction =
   | { type: 'LOGIN'; payload: { usuario: Usuario; token: string } }
   | { type: 'LOGOUT' }
-  | { type: 'SET_CAMPANA'; payload: Campana | null }
+  | { type: 'SET_CAMPANA'; payload: { campana: Campana | null; mensajes?: Mensaje[]; hitos?: Hito[] } }
   | { type: 'SET_LOADING'; payload: boolean }
   | { type: 'UPDATE_HITO'; payload: number }
 
@@ -20,6 +22,8 @@ const initialState: AuthState = {
   usuario: null,
   token: null,
   campanaActiva: null,
+  mensajesIniciales: [],
+  hitosIniciales: [],
   isLoading: true,
   isAuthenticated: false,
 }
@@ -27,28 +31,21 @@ const initialState: AuthState = {
 function authReducer(state: AuthState, action: AuthAction): AuthState {
   switch (action.type) {
     case 'LOGIN':
-      return {
-        ...state,
-        usuario: action.payload.usuario,
-        token: action.payload.token,
-        isAuthenticated: true,
-        isLoading: false,
-      }
+      return { ...state, usuario: action.payload.usuario, token: action.payload.token, isAuthenticated: true, isLoading: false }
     case 'LOGOUT':
       return { ...initialState, isLoading: false }
     case 'SET_CAMPANA':
-      return { ...state, campanaActiva: action.payload }
+      return {
+        ...state,
+        campanaActiva: action.payload.campana,
+        mensajesIniciales: action.payload.mensajes ?? [],
+        hitosIniciales: action.payload.hitos ?? [],
+      }
     case 'SET_LOADING':
       return { ...state, isLoading: action.payload }
     case 'UPDATE_HITO':
       if (!state.campanaActiva) return state
-      return {
-        ...state,
-        campanaActiva: {
-          ...state.campanaActiva,
-          hitoActual: action.payload,
-        },
-      }
+      return { ...state, campanaActiva: { ...state.campanaActiva, hitoActual: action.payload } }
     default:
       return state
   }
@@ -57,7 +54,7 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
 interface AuthContextType extends AuthState {
   login: (token: string, nombre: string, email: string, rol: string) => void
   logout: () => void
-  setCampanaActiva: (campana: Campana | null) => void
+  setCampanaActiva: (campana: Campana | null, mensajes?: Mensaje[], hitos?: Hito[]) => void
   updateHitoActual: (hito: number) => void
 }
 
@@ -71,12 +68,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const nombre = localStorage.getItem('nombre')
     const email = localStorage.getItem('email')
     const rol = localStorage.getItem('rol')
-
     if (token && nombre && email && rol) {
-      dispatch({
-        type: 'LOGIN',
-        payload: { token, usuario: { nombre, email, rol } },
-      })
+      dispatch({ type: 'LOGIN', payload: { token, usuario: { nombre, email, rol } } })
     } else {
       dispatch({ type: 'SET_LOADING', payload: false })
     }
@@ -90,13 +83,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'LOGIN', payload: { token, usuario: { nombre, email, rol } } })
   }
 
-  const logout = () => {
-    localStorage.clear()
-    dispatch({ type: 'LOGOUT' })
-  }
+  const logout = () => { localStorage.clear(); dispatch({ type: 'LOGOUT' }) }
 
-  const setCampanaActiva = (campana: Campana | null) => {
-    dispatch({ type: 'SET_CAMPANA', payload: campana })
+  const setCampanaActiva = (campana: Campana | null, mensajes?: Mensaje[], hitos?: Hito[]) => {
+    dispatch({ type: 'SET_CAMPANA', payload: { campana, mensajes, hitos } })
   }
 
   const updateHitoActual = (hito: number) => {

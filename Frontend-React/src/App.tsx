@@ -1,20 +1,29 @@
 import { useEffect } from 'react'
-import { useAuth } from './context/AuthContext'
-import { AuthProvider } from './context/AuthContext'
+import { useAuth, AuthProvider } from './context/AuthContext'
 import LoginPage from './pages/LoginPage'
 import WelcomePage from './pages/WelcomePage'
 import ChatPage from './pages/ChatPage'
 import { campanaAPI } from './api'
 
 function AppRouter() {
-  const { isAuthenticated, isLoading, campanaActiva, setCampanaActiva, usuario } = useAuth()
+  const { isAuthenticated, isLoading, campanaActiva, setCampanaActiva } = useAuth()
 
   useEffect(() => {
-    if (isAuthenticated) {
-      campanaAPI.enProgreso()
-        .then((campana) => setCampanaActiva(campana))
-        .catch(() => setCampanaActiva(null))
-    }
+    if (!isAuthenticated) return
+    campanaAPI.enProgreso()
+      .then(async (campana) => {
+        if (!campana) {
+          setCampanaActiva(null)
+          return
+        }
+        try {
+          const resumen = await campanaAPI.resumen(campana.id)
+          setCampanaActiva(resumen.campana, resumen.mensajes, resumen.hitos)
+        } catch {
+          setCampanaActiva(campana)
+        }
+      })
+      .catch(() => setCampanaActiva(null))
   }, [isAuthenticated])
 
   if (isLoading) {

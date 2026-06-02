@@ -20,7 +20,7 @@ function formatContent(text: string) {
 }
 
 export default function MessageBubble({ mensaje }: Props) {
-  const isUser = mensaje.rol === 'USER'
+  const isUser = mensaje.rol === 'USUARIO'
 
   return (
     <div className={`msg ${isUser ? 'msg--user' : 'msg--ai'} animate-fadeIn`}>
