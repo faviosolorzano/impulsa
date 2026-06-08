@@ -1,0 +1,3 @@
+Add-Content .gitignore "# Variables de entorno"
+Add-Content .gitignore ".env"
+Add-Content .gitignore "Backend-Springboot/src/main/resources/application.properties"

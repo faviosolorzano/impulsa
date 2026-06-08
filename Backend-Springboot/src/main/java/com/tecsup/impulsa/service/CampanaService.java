@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import com.tecsup.impulsa.model.CampanaResumen;
 import java.util.Map;
+import java.util.HashMap;
 @Service
 public class CampanaService {
 
@@ -213,23 +214,54 @@ public class CampanaService {
         return geminiService.llamarGemini(prompt);
     }
 
-    // HU-14: Generacion de imagen para publicacion
+    // HU-14: Generacion de imagen con contexto completo de la campaña
     public Map<String, String> generarImagenPublicacion(Long campanaId, String tipoPublicacion) {
         Campana campana = campanaRepository.findById(campanaId)
                 .orElseThrow(() -> new RuntimeException("Campaña no encontrada"));
 
-        String descripcion = campana.getNegocio().getNombre() + " - " +
-                campana.getNegocio().getDescripcion() +
-                (campana.getNegocio().getIndustria() != null ?
-                        " - Industria: " + campana.getNegocio().getIndustria() : "");
+        List<HitoDetalle> hitos = hitoDetalleRepository
+                .findByCampanaIdOrderByNumeroHitoAsc(campanaId);
 
-        String imagenBase64 = geminiService.generarImagen(descripcion, tipoPublicacion);
+        StringBuilder contexto = new StringBuilder();
+        contexto.append("NEGOCIO: ").append(campana.getNegocio().getNombre()).append(". ");
+        contexto.append("DESCRIPCION: ").append(campana.getNegocio().getDescripcion()).append(". ");
 
-        return Map.of(
-                "imagenBase64", imagenBase64,
-                "tipo", tipoPublicacion,
-                "negocio", campana.getNegocio().getNombre()
-        );
+        if (campana.getNegocio().getIndustria() != null)
+            contexto.append("INDUSTRIA: ").append(campana.getNegocio().getIndustria()).append(". ");
+        if (campana.getNegocio().getPublicoObjetivo() != null)
+            contexto.append("PUBLICO OBJETIVO: ").append(campana.getNegocio().getPublicoObjetivo()).append(". ");
+
+        for (HitoDetalle hito : hitos) {
+            if (hito.getContenido() != null && !hito.getContenido().isEmpty()) {
+                if (hito.getNumeroHito() == 1) {
+                    String resumen = hito.getContenido().length() > 500 ?
+                            hito.getContenido().substring(0, 500) : hito.getContenido();
+                    contexto.append("DIAGNOSTICO: ").append(resumen).append(". ");
+                }
+                if (hito.getNumeroHito() == 2) {
+                    String resumen = hito.getContenido().length() > 500 ?
+                            hito.getContenido().substring(0, 500) : hito.getContenido();
+                    contexto.append("IDENTIDAD DE MARCA: ").append(resumen).append(". ");
+                }
+                if (hito.getNumeroHito() == 5) {
+                    String resumen = hito.getContenido().length() > 300 ?
+                            hito.getContenido().substring(0, 300) : hito.getContenido();
+                    contexto.append("TONO DE PUBLICACIONES: ").append(resumen).append(". ");
+                }
+            }
+        }
+
+        contexto.append("TIPO DE IMAGEN SOLICITADA: ").append(tipoPublicacion).append(".");
+
+        String imagenBase64 = geminiService.generarImagen(contexto.toString(), tipoPublicacion);
+
+        Map<String, String> resultado = new HashMap<>();
+        resultado.put("imagenBase64", imagenBase64);
+        resultado.put("tipo", tipoPublicacion);
+        resultado.put("negocio", campana.getNegocio().getNombre());
+        resultado.put("contextoUsado", contexto.toString().substring(0,
+                Math.min(200, contexto.toString().length())) + "...");
+        return resultado;
     }
 
 

@@ -11,15 +11,22 @@ public class GeminiService {
     @Value("${gemini.api.key}")
     private String apiKey;
 
+    @Value("${openai.api.key}")
+    private String openAiApiKey;
+
     private static final String GEMINI_URL =
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=";
 
+    private static final String DALLE_URL =
+            "https://api.openai.com/v1/images/generations";
+
+    // ═══════════════════════════════════════════
+    // CONTENIDO DE TEXTO - DOBLE LLAMADA GEMINI
+    // ═══════════════════════════════════════════
+
     public String generarContenido(String mensajeUsuario, String contextoNegocio,
                                    String historialChat, int numeroHito) {
-        // LLAMADA 1 - Mejorar el prompt internamente
         String promptMejorado = mejorarPrompt(mensajeUsuario, contextoNegocio, numeroHito);
-
-        // LLAMADA 2 - Generar contenido con el prompt mejorado
         String promptFinal = construirPromptFinal(promptMejorado, historialChat, numeroHito);
         return llamarGemini(promptFinal);
     }
@@ -38,15 +45,12 @@ public class GeminiService {
     private String construirPromptFinal(String promptMejorado, String historial, int numeroHito) {
 
         String[] instruccionesHito = {
-
-                // Hito 1 - Diagnostico
                 "Genera un diagnostico completo del negocio que incluya: " +
                         "1) Analisis del publico objetivo con 2 buyer personas detallados (nombre, edad, ocupacion, habitos, puntos de dolor), " +
                         "2) Analisis FODA completo (minimo 4 puntos por cada cuadrante), " +
                         "3) Analisis de 3 competidores directos con fortalezas y debilidades, " +
                         "4) Propuesta de valor unica del negocio.",
 
-                // Hito 2 - Identidad de marca
                 "Genera una propuesta de identidad de marca completa que incluya: " +
                         "1) Nombre de marca y slogan sugerido, " +
                         "2) Personalidad de marca (5 adjetivos que la definen), " +
@@ -55,7 +59,6 @@ public class GeminiService {
                         "5) Tipografia recomendada (titulo y cuerpo), " +
                         "6) Valores de marca (minimo 3).",
 
-                // Hito 3 - Estrategia de marketing
                 "Genera una estrategia de marketing completa que incluya: " +
                         "1) Canales recomendados (Instagram, Facebook, TikTok, WhatsApp, etc) con justificacion de por que cada uno, " +
                         "2) Frecuencia de publicacion por canal (ejemplo: Instagram 5 veces por semana), " +
@@ -64,7 +67,6 @@ public class GeminiService {
                         "5) Presupuesto mensual sugerido por canal, " +
                         "6) KPIs para medir el exito (minimo 2 por canal).",
 
-                // Hito 4 - Plan de contenidos
                 "Genera un plan de contenidos detallado para 30 dias que incluya: " +
                         "1) Calendario semana a semana (4 semanas) con temas especificos por dia, " +
                         "2) Tipo de formato por publicacion (imagen, video, historia, reel, carrusel, etc), " +
@@ -72,7 +74,6 @@ public class GeminiService {
                         "4) Canal donde se publicara cada contenido, " +
                         "5) Objetivo de cada publicacion (engagement, ventas, awareness, fidelizacion).",
 
-                // Hito 5 - Publicaciones listas
                 "Genera publicaciones listas para usar que incluyan: " +
                         "1) 5 publicaciones completas para Instagram con texto, emojis, hashtags y descripcion de la imagen sugerida, " +
                         "2) 3 publicaciones para Facebook con texto largo y llamada a la accion clara, " +
@@ -80,7 +81,6 @@ public class GeminiService {
                         "4) 2 mensajes para WhatsApp Business, " +
                         "5) Cada publicacion debe tener su llamada a la accion clara.",
 
-                // Hito 6 - Cierre y resumen
                 "Genera un resumen ejecutivo completo de la campana que incluya: " +
                         "1) Resumen de los 5 hitos anteriores en puntos clave, " +
                         "2) Cronograma de implementacion para las primeras 4 semanas, " +
@@ -91,7 +91,6 @@ public class GeminiService {
 
         String instruccion = instruccionesHito[numeroHito - 1];
 
-        // HU-05: Detectar si el usuario no tiene claro su publico objetivo
         String alertaPublico = "";
         if (promptMejorado.toLowerCase().contains("no tengo") ||
                 promptMejorado.toLowerCase().contains("no se") ||
@@ -120,6 +119,79 @@ public class GeminiService {
                 "Si esta completo, añade al final exactamente: [HITO_COMPLETO] " +
                 "Genera una respuesta profesional, detallada y personalizada en español.";
     }
+
+    // ═══════════════════════════════════════════
+    // IMAGENES - DOBLE LLAMADA: GEMINI + DALL-E 3
+    // ═══════════════════════════════════════════
+
+    public String generarImagen(String descripcionNegocio, String tipoPublicacion) {
+        try {
+            // LLAMADA 1 - Gemini refina el prompt de la imagen
+            String promptRefinado = refinarPromptImagen(descripcionNegocio, tipoPublicacion);
+
+            // LLAMADA 2 - DALL-E 3 genera la imagen
+            return llamarDallE(promptRefinado);
+
+        } catch (Exception e) {
+            return "Error al generar imagen: " + e.getMessage();
+        }
+    }
+
+    private String refinarPromptImagen(String descripcionNegocio, String tipoPublicacion) {
+        String prompt = "Eres un experto en diseño publicitario y marketing visual. " +
+                "Crea un prompt detallado en ingles para generar una imagen publicitaria profesional con DALL-E. " +
+                "Negocio: " + descripcionNegocio + ". " +
+                "Tipo de publicacion: " + tipoPublicacion + ". " +
+                "El prompt debe incluir: estilo visual, colores, elementos graficos, composicion y ambiente. " +
+                "Responde UNICAMENTE con el prompt en ingles, sin explicaciones, maximo 100 palabras.";
+        return llamarGemini(prompt);
+    }
+
+    private String llamarDallE(String promptRefinado) {
+        try {
+            RestTemplate restTemplate = new RestTemplate();
+
+            String requestBody = "{"
+                    + "\"model\": \"dall-e-3\","
+                    + "\"prompt\": \"" + promptRefinado
+                    .replace("\\", "\\\\")
+                    .replace("\"", "'")
+                    .replace("\n", " ")
+                    .replace("\r", "")
+                    + "\","
+                    + "\"n\": 1,"
+                    + "\"size\": \"1024x1024\","
+                    + "\"response_format\": \"b64_json\""
+                    + "}";
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            headers.set("Authorization", "Bearer " + openAiApiKey);
+            HttpEntity<String> entity = new HttpEntity<>(requestBody, headers);
+
+            ResponseEntity<String> response = restTemplate.postForEntity(
+                    DALLE_URL, entity, String.class
+            );
+
+            return extraerImagenDallE(response.getBody());
+
+        } catch (Exception e) {
+            return "Error al generar imagen con DALL-E: " + e.getMessage();
+        }
+    }
+
+    private String extraerImagenDallE(String body) {
+        if (body == null) return "Sin imagen";
+        int idx = body.indexOf("\"b64_json\": \"") + 13;
+        if (idx < 13) return "Sin imagen";
+        int end = body.indexOf("\"", idx);
+        if (end == -1) return "Sin imagen";
+        return body.substring(idx, end);
+    }
+
+    // ═══════════════════════════════════════════
+    // METODOS BASE
+    // ═══════════════════════════════════════════
 
     public String llamarGemini(String prompt) {
         try {
@@ -176,55 +248,5 @@ public class GeminiService {
 
         String texto = result.toString().trim();
         return texto.isEmpty() ? "Sin respuesta" : texto;
-    }
-
-    // HU-14: Generacion de imagenes con IA
-    public String generarImagen(String descripcionNegocio, String tipoPublicacion) {
-        try {
-            RestTemplate restTemplate = new RestTemplate();
-
-            String promptImagen = "Crea una imagen publicitaria profesional para: " +
-                    descripcionNegocio + ". " +
-                    "Tipo de publicacion: " + tipoPublicacion + ". " +
-                    "Estilo: moderno, atractivo, colores vibrantes, apto para redes sociales.";
-
-            String requestBody = "{"
-                    + "\"instances\": [{"
-                    + "\"prompt\": \"" + promptImagen
-                    .replace("\\", "\\\\")
-                    .replace("\"", "'")
-                    .replace("\n", " ")
-                    + "\""
-                    + "}],"
-                    + "\"parameters\": {"
-                    + "\"sampleCount\": 1,"
-                    + "\"aspectRatio\": \"1:1\""
-                    + "}"
-                    + "}";
-
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            HttpEntity<String> entity = new HttpEntity<>(requestBody, headers);
-
-            String imagenUrl = "https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict?key=" + apiKey;
-
-            ResponseEntity<String> response = restTemplate.postForEntity(
-                    imagenUrl, entity, String.class
-            );
-
-            return extraerImagenBase64(response.getBody());
-
-        } catch (Exception e) {
-            return "Error al generar imagen: " + e.getMessage();
-        }
-    }
-
-    private String extraerImagenBase64(String body) {
-        if (body == null) return "Sin imagen";
-        int idx = body.indexOf("\"bytesBase64Encoded\": \"") + 23;
-        if (idx < 23) return "Sin imagen";
-        int end = body.indexOf("\"", idx);
-        if (end == -1) return "Sin imagen";
-        return body.substring(idx, end);
     }
 }
