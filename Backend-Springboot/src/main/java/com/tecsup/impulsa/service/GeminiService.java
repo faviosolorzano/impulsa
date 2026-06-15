@@ -8,27 +8,32 @@ import org.springframework.web.client.RestTemplate;
 @Service
 public class GeminiService {
 
-    @Value("${gemini.api.key}")
-    private String apiKey;
+    @Value("${groq.api.key}")
+    private String groqApiKey;
 
     @Value("${openai.api.key}")
     private String openAiApiKey;
 
-    private static final String GEMINI_URL =
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=";
+    private static final String GROQ_URL =
+            "https://api.groq.com/openai/v1/chat/completions";
 
     private static final String DALLE_URL =
             "https://api.openai.com/v1/images/generations";
 
+    private static final String GROQ_MODEL = "llama-3.3-70b-versatile";
+
     // ═══════════════════════════════════════════
-    // CONTENIDO DE TEXTO - DOBLE LLAMADA GEMINI
+    // CONTENIDO DE TEXTO - DOBLE LLAMADA GROQ
     // ═══════════════════════════════════════════
 
     public String generarContenido(String mensajeUsuario, String contextoNegocio,
                                    String historialChat, int numeroHito) {
+        // LLAMADA 1 - Groq mejora el prompt internamente
         String promptMejorado = mejorarPrompt(mensajeUsuario, contextoNegocio, numeroHito);
+
+        // LLAMADA 2 - Groq genera el contenido con el prompt mejorado
         String promptFinal = construirPromptFinal(promptMejorado, historialChat, numeroHito);
-        return llamarGemini(promptFinal);
+        return llamarGroq(promptFinal);
     }
 
     private String mejorarPrompt(String mensajeUsuario, String contextoNegocio, int numeroHito) {
@@ -39,54 +44,54 @@ public class GeminiService {
                 "Mensaje del usuario: " + mensajeUsuario + ". " +
                 "Si falta informacion, completala con suposiciones razonables. " +
                 "Responde UNICAMENTE con el prompt mejorado, sin explicaciones.";
-        return llamarGemini(prompt);
+        return llamarGroq(prompt);
     }
 
     private String construirPromptFinal(String promptMejorado, String historial, int numeroHito) {
 
         String[] instruccionesHito = {
                 "Genera un diagnostico completo del negocio que incluya: " +
-                        "1) Analisis del publico objetivo con 2 buyer personas detallados (nombre, edad, ocupacion, habitos, puntos de dolor), " +
-                        "2) Analisis FODA completo (minimo 4 puntos por cada cuadrante), " +
-                        "3) Analisis de 3 competidores directos con fortalezas y debilidades, " +
+                        "1) Analisis del publico objetivo con 2 buyer personas detallados, " +
+                        "2) Analisis FODA completo (minimo 4 puntos por cuadrante), " +
+                        "3) Analisis de 3 competidores directos, " +
                         "4) Propuesta de valor unica del negocio.",
 
                 "Genera una propuesta de identidad de marca completa que incluya: " +
                         "1) Nombre de marca y slogan sugerido, " +
-                        "2) Personalidad de marca (5 adjetivos que la definen), " +
-                        "3) Tono de voz para comunicaciones (formal/informal/cercano/experto), " +
-                        "4) Paleta de colores sugerida con 3 colores principales y sus codigos HEX, " +
-                        "5) Tipografia recomendada (titulo y cuerpo), " +
+                        "2) Personalidad de marca (5 adjetivos), " +
+                        "3) Tono de voz para comunicaciones, " +
+                        "4) Paleta de colores con 3 colores y sus codigos HEX, " +
+                        "5) Tipografia recomendada, " +
                         "6) Valores de marca (minimo 3).",
 
                 "Genera una estrategia de marketing completa que incluya: " +
-                        "1) Canales recomendados (Instagram, Facebook, TikTok, WhatsApp, etc) con justificacion de por que cada uno, " +
-                        "2) Frecuencia de publicacion por canal (ejemplo: Instagram 5 veces por semana), " +
-                        "3) Tipo de contenido por canal (videos, fotos, historias, reels, etc), " +
-                        "4) Horarios optimos de publicacion por canal, " +
-                        "5) Presupuesto mensual sugerido por canal, " +
-                        "6) KPIs para medir el exito (minimo 2 por canal).",
+                        "1) Canales recomendados con justificacion, " +
+                        "2) Frecuencia de publicacion por canal, " +
+                        "3) Tipo de contenido por canal, " +
+                        "4) Horarios optimos de publicacion, " +
+                        "5) Presupuesto mensual sugerido, " +
+                        "6) KPIs para medir el exito.",
 
-                "Genera un plan de contenidos detallado para 30 dias que incluya: " +
-                        "1) Calendario semana a semana (4 semanas) con temas especificos por dia, " +
-                        "2) Tipo de formato por publicacion (imagen, video, historia, reel, carrusel, etc), " +
-                        "3) Descripcion breve del contenido de cada publicacion, " +
-                        "4) Canal donde se publicara cada contenido, " +
-                        "5) Objetivo de cada publicacion (engagement, ventas, awareness, fidelizacion).",
+                "Genera un plan de contenidos para 30 dias que incluya: " +
+                        "1) Calendario semana a semana con temas por dia, " +
+                        "2) Tipo de formato por publicacion, " +
+                        "3) Descripcion breve de cada publicacion, " +
+                        "4) Canal donde se publicara, " +
+                        "5) Objetivo de cada publicacion.",
 
                 "Genera publicaciones listas para usar que incluyan: " +
-                        "1) 5 publicaciones completas para Instagram con texto, emojis, hashtags y descripcion de la imagen sugerida, " +
-                        "2) 3 publicaciones para Facebook con texto largo y llamada a la accion clara, " +
-                        "3) 3 ideas de contenido para TikTok con descripcion del video y audio sugerido, " +
+                        "1) 5 publicaciones para Instagram con texto, emojis y hashtags, " +
+                        "2) 3 publicaciones para Facebook con llamada a la accion, " +
+                        "3) 3 ideas para TikTok con descripcion del video, " +
                         "4) 2 mensajes para WhatsApp Business, " +
-                        "5) Cada publicacion debe tener su llamada a la accion clara.",
+                        "5) Llamada a la accion clara en cada publicacion.",
 
-                "Genera un resumen ejecutivo completo de la campana que incluya: " +
-                        "1) Resumen de los 5 hitos anteriores en puntos clave, " +
-                        "2) Cronograma de implementacion para las primeras 4 semanas, " +
-                        "3) Metricas clave a monitorear (KPIs globales), " +
-                        "4) Proximos pasos recomendados (minimo 5 acciones concretas), " +
-                        "5) Mensaje motivador de cierre para el emprendedor."
+                "Genera un resumen ejecutivo de la campana que incluya: " +
+                        "1) Resumen de los 5 hitos en puntos clave, " +
+                        "2) Cronograma de implementacion para 4 semanas, " +
+                        "3) Metricas clave a monitorear, " +
+                        "4) Proximos pasos recomendados, " +
+                        "5) Mensaje motivador de cierre."
         };
 
         String instruccion = instruccionesHito[numeroHito - 1];
@@ -97,36 +102,34 @@ public class GeminiService {
                 promptMejorado.toLowerCase().contains("no sé") ||
                 promptMejorado.toLowerCase().contains("no conozco") ||
                 promptMejorado.toLowerCase().contains("no he definido") ||
-                promptMejorado.toLowerCase().contains("no definido") ||
                 promptMejorado.toLowerCase().contains("no estoy seguro")) {
             alertaPublico = "IMPORTANTE: El usuario no tiene claro su publico objetivo. " +
-                    "Antes de continuar con el hito, hazle 3 preguntas clave para ayudarlo " +
-                    "a identificar a su cliente ideal (edad, estilo de vida, problema que resuelves). " +
+                    "Hazle 3 preguntas clave para identificar a su cliente ideal. " +
                     "Una vez que responda, usa esa informacion para continuar. ";
         }
 
         return "Eres Impulsa AI, un asesor experto en marketing digital y branding. " +
                 "REGLA ABSOLUTA: Si el mensaje NO esta relacionado con marketing, negocios o publicidad, " +
                 "responde UNICAMENTE: 'Lo siento, soy un asesor de marketing y solo puedo ayudarte " +
-                "con temas relacionados a tu negocio.' NO agregues nada mas. CORTA la respuesta ahi. " +
+                "con temas relacionados a tu negocio.' NO agregues nada mas. " +
                 "Estas trabajando en el Hito " + numeroHito + " de la campana de marketing. " +
                 alertaPublico +
                 instruccion +
                 (historial != null && !historial.isEmpty() ?
                         " Historial previo: " + historial + ". " : "") +
                 " Informacion del negocio y solicitud: " + promptMejorado + ". " +
-                "Al finalizar evalua internamente si el hito esta completo. " +
+                "Al finalizar evalua si el hito esta completo. " +
                 "Si esta completo, añade al final exactamente: [HITO_COMPLETO] " +
-                "Genera una respuesta profesional, detallada y personalizada en español.";
+                "Genera una respuesta profesional y detallada en español.";
     }
 
     // ═══════════════════════════════════════════
-    // IMAGENES - DOBLE LLAMADA: GEMINI + DALL-E 3
+    // IMAGENES - DOBLE LLAMADA: GROQ + DALL-E 3
     // ═══════════════════════════════════════════
 
     public String generarImagen(String descripcionNegocio, String tipoPublicacion) {
         try {
-            // LLAMADA 1 - Gemini refina el prompt de la imagen
+            // LLAMADA 1 - Groq refina el prompt de la imagen
             String promptRefinado = refinarPromptImagen(descripcionNegocio, tipoPublicacion);
 
             // LLAMADA 2 - DALL-E 3 genera la imagen
@@ -138,13 +141,13 @@ public class GeminiService {
     }
 
     private String refinarPromptImagen(String descripcionNegocio, String tipoPublicacion) {
-        String prompt = "Eres un experto en diseño publicitario y marketing visual. " +
-                "Crea un prompt detallado en ingles para generar una imagen publicitaria profesional con DALL-E. " +
+        String prompt = "Eres un experto en diseño publicitario. " +
+                "Crea un prompt detallado en ingles para generar una imagen publicitaria con DALL-E. " +
                 "Negocio: " + descripcionNegocio + ". " +
-                "Tipo de publicacion: " + tipoPublicacion + ". " +
-                "El prompt debe incluir: estilo visual, colores, elementos graficos, composicion y ambiente. " +
-                "Responde UNICAMENTE con el prompt en ingles, sin explicaciones, maximo 100 palabras.";
-        return llamarGemini(prompt);
+                "Tipo: " + tipoPublicacion + ". " +
+                "Incluye: estilo visual, colores, composicion y ambiente. " +
+                "Responde UNICAMENTE con el prompt en ingles, maximo 100 palabras.";
+        return llamarGroq(prompt);
     }
 
     private String llamarDallE(String promptRefinado) {
@@ -152,7 +155,7 @@ public class GeminiService {
             RestTemplate restTemplate = new RestTemplate();
 
             String requestBody = "{"
-                    + "\"model\": \"dall-e-3\","
+                    + "\"model\": \"gpt-image-1\","
                     + "\"prompt\": \"" + promptRefinado
                     .replace("\\", "\\\\")
                     .replace("\"", "'")
@@ -161,7 +164,7 @@ public class GeminiService {
                     + "\","
                     + "\"n\": 1,"
                     + "\"size\": \"1024x1024\","
-                    + "\"response_format\": \"b64_json\""
+                    + "\"output_format\": \"png\""
                     + "}";
 
             HttpHeaders headers = new HttpHeaders();
@@ -173,11 +176,24 @@ public class GeminiService {
                     DALLE_URL, entity, String.class
             );
 
-            return extraerImagenDallE(response.getBody());
+            return extraerBase64GptImage(response.getBody());
 
         } catch (Exception e) {
             return "Error al generar imagen con DALL-E: " + e.getMessage();
         }
+    }
+
+    private String extraerBase64GptImage(String body) {
+        if (body == null) return "Sin imagen";
+        int idx = body.indexOf("\"b64_json\": \"") + 13;
+        if (idx < 13) {
+            // Intentar con formato sin espacio
+            idx = body.indexOf("\"b64_json\":\"") + 12;
+            if (idx < 12) return "Sin imagen";
+        }
+        int end = body.indexOf("\"", idx);
+        if (end == -1) return "Sin imagen";
+        return body.substring(idx, end);
     }
 
     private String extraerImagenDallE(String body) {
@@ -190,47 +206,72 @@ public class GeminiService {
     }
 
     // ═══════════════════════════════════════════
-    // METODOS BASE
+    // METODOS BASE - GROQ
     // ═══════════════════════════════════════════
 
-    public String llamarGemini(String prompt) {
+    public String llamarGroq(String prompt) {
         try {
             RestTemplate restTemplate = new RestTemplate();
 
             String requestBody = "{"
-                    + "\"contents\": [{"
-                    + "\"parts\": [{"
-                    + "\"text\": \"" + prompt
+                    + "\"model\": \"" + GROQ_MODEL + "\","
+                    + "\"messages\": [{"
+                    + "\"role\": \"user\","
+                    + "\"content\": \"" + prompt
                     .replace("\\", "\\\\")
                     .replace("\"", "'")
                     .replace("\n", " ")
-                    .replace("\r", "") + "\""
-                    + "}]"
-                    + "}]"
+                    .replace("\r", "")
+                    + "\""
+                    + "}],"
+                    + "\"max_tokens\": 4000,"
+                    + "\"temperature\": 0.7"
                     + "}";
 
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
+            headers.set("Authorization", "Bearer " + groqApiKey);
             HttpEntity<String> entity = new HttpEntity<>(requestBody, headers);
 
             ResponseEntity<String> response = restTemplate.postForEntity(
-                    GEMINI_URL + apiKey, entity, String.class
+                    GROQ_URL, entity, String.class
             );
 
-            return extraerTexto(response.getBody());
+            return extraerTextoGroq(response.getBody());
 
         } catch (Exception e) {
             return "Error al conectar con la IA: " + e.getMessage();
         }
     }
 
-    private String extraerTexto(String body) {
+    // Mantener compatibilidad con llamadas existentes
+    public String llamarGemini(String prompt) {
+        return llamarGroq(prompt);
+    }
+
+    private String extraerTextoGroq(String body) {
         if (body == null) return "Sin respuesta";
-        int textIndex = body.indexOf("\"text\": \"") + 9;
-        if (textIndex < 9) return "Sin respuesta";
+
+        // Buscar "content":"texto" o "content": "texto"
+        String[] patrones = {"\"content\":\"", "\"content\": \""};
+
+        int idx = -1;
+        int offset = 0;
+
+        for (String patron : patrones) {
+            idx = body.indexOf(patron);
+            if (idx != -1) {
+                offset = patron.length();
+                break;
+            }
+        }
+
+        if (idx == -1) return "Sin respuesta";
+
+        idx += offset;
 
         StringBuilder result = new StringBuilder();
-        int i = textIndex;
+        int i = idx;
         while (i < body.length()) {
             char c = body.charAt(i);
             if (c == '\\' && i + 1 < body.length()) {
@@ -238,7 +279,6 @@ public class GeminiService {
                 if (next == 'n') { result.append('\n'); i += 2; continue; }
                 if (next == '"') { result.append('"'); i += 2; continue; }
                 if (next == '\\') { result.append('\\'); i += 2; continue; }
-                if (next == '*') { result.append('*'); i += 2; continue; }
                 if (next == 't') { result.append('\t'); i += 2; continue; }
             }
             if (c == '"') break;

@@ -24,7 +24,13 @@ public class CampanaService {
     private MensajeChatRepository mensajeChatRepository;
 
     @Autowired
+    private CloudinaryService cloudinaryService;
+
+    @Autowired
     private GeminiService geminiService;
+
+    @Autowired
+    private ImagenGeneradaRepository imagenGeneradaRepository;
 
     private static final String[] NOMBRES_HITOS = {
             "Diagnóstico del negocio",
@@ -222,6 +228,7 @@ public class CampanaService {
         List<HitoDetalle> hitos = hitoDetalleRepository
                 .findByCampanaIdOrderByNumeroHitoAsc(campanaId);
 
+        // Construir contexto completo
         StringBuilder contexto = new StringBuilder();
         contexto.append("NEGOCIO: ").append(campana.getNegocio().getNombre()).append(". ");
         contexto.append("DESCRIPCION: ").append(campana.getNegocio().getDescripcion()).append(". ");
@@ -250,17 +257,49 @@ public class CampanaService {
                 }
             }
         }
-
         contexto.append("TIPO DE IMAGEN SOLICITADA: ").append(tipoPublicacion).append(".");
 
+        // LLAMADA 1: Gemini refina el prompt
+        // LLAMADA 2: DALL-E genera la imagen en base64
         String imagenBase64 = geminiService.generarImagen(contexto.toString(), tipoPublicacion);
 
+        // LLAMADA 3: Subir imagen a Cloudinary y obtener URL permanente
+        String imagenUrl = cloudinaryService.subirImagen(
+                imagenBase64,
+                "campana-" + campanaId
+        );
+
+        // Guardar URL en el hito 5
+        HitoDetalle hito5 = hitos.stream()
+                .filter(h -> h.getNumeroHito() == 5)
+                .findFirst()
+                .orElse(null);
+
+        if (hito5 != null && imagenUrl != null) {
+            String contenidoActual = hito5.getContenido() != null ? hito5.getContenido() : "";
+            hito5.setContenido(contenidoActual + "\n\n[IMAGEN_URL]: " + imagenUrl);
+            hitoDetalleRepository.save(hito5);
+        }
+
+        // Guardar URL en tabla imagenes_generadas
+        if (imagenUrl != null) {
+            ImagenGenerada imagen = new ImagenGenerada();
+            imagen.setCampana(campana);
+            imagen.setUrlCloudinary(imagenUrl);
+            imagen.setTipoPublicacion(tipoPublicacion);
+            imagen.setRedSocial(
+                    tipoPublicacion.contains("Instagram") ? "INSTAGRAM" :
+                            tipoPublicacion.contains("Facebook") ? "FACEBOOK" :
+                            tipoPublicacion.contains("TikTok") ? "TIKTOK" : "GENERAL"
+            );
+            imagenGeneradaRepository.save(imagen);
+        }
+
         Map<String, String> resultado = new HashMap<>();
+        resultado.put("imagenUrl", imagenUrl != null ? imagenUrl : "Error al subir imagen");
         resultado.put("imagenBase64", imagenBase64);
         resultado.put("tipo", tipoPublicacion);
         resultado.put("negocio", campana.getNegocio().getNombre());
-        resultado.put("contextoUsado", contexto.toString().substring(0,
-                Math.min(200, contexto.toString().length())) + "...");
         return resultado;
     }
 

@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import com.tecsup.impulsa.repository.ImagenGeneradaRepository;
+
 @RestController
 @RequestMapping("/api/campana")
 @CrossOrigin(origins = {"http://localhost:5173", "http://localhost:3000"})
@@ -24,6 +26,9 @@ public class CampanaController {
 
     @Autowired
     private NegocioService negocioService;
+
+    @Autowired
+    private ImagenGeneradaRepository imagenGeneradaRepository;
 
     @PostMapping("/iniciar")
     public ResponseEntity<?> iniciar(@AuthenticationPrincipal Usuario usuario,
@@ -150,6 +155,18 @@ public class CampanaController {
             String tipo = body.getOrDefault("tipo", "post de Instagram");
             Map<String, String> resultado = campanaService.generarImagenPublicacion(id, tipo);
             return ResponseEntity.ok(resultado);
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    // Obtener imágenes generadas de una campaña
+    @GetMapping("/{id}/imagenes")
+    public ResponseEntity<?> obtenerImagenes(@PathVariable Long id) {
+        try {
+            List<ImagenGenerada> imagenes = imagenGeneradaRepository
+                    .findByCampanaIdOrderByCreatedAtDesc(id);
+            return ResponseEntity.ok(imagenes);
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
