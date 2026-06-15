@@ -1,0 +1,22 @@
+# Variables de entorno
+.env
+*.env
+
+# application.properties con credenciales
+Backend-Springboot/src/main/resources/application.properties
+
+# Maven
+target/
+*.class
+
+# IntelliJ
+.idea/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Node
+node_modules/
+dist/
